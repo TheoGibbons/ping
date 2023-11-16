@@ -1,28 +1,76 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="utf-8" />
+    <meta charset="utf-8"/>
     <title>Starlink Ping Check</title>
     <style>
-        .ex { display:none; }
-        html { background: white }
+        .ex {
+            display: none;
+        }
+
+        html {
+            background: black;
+			height: 100%;
+        }
+
+        body {
+			color: white;
+			height: 100%;
+			padding: 0;
+			margin: 0;
+        }
+
+        #canvas-background-graph {
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: -1;
+            width: 100%;
+            height: 100%;
+        }
+
+        .container {
+            padding: 8px;
+        }
+        .canvas-holder {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            bottom: 8px;
+            right: 8px;
+        }
     </style>
 </head>
 <body>
 
 <!-- START body content -->
 
-TODO Cleanup cloudformation
+<div class="container">
+    <div id="text-table"></div>
 
-<span id="canvas"></span>
+    <div id="on-sfr"></div>
+
+    <div id="default-policy-check"></div>
+
+    <div id="time"></div>
+
+    <div class="canvas-holder">
+        <canvas id="canvas-background-graph" style="opacity: 0.5;"></canvas>
+    </div>
+</div>
 
 <!-- END body content -->
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/3.1.9-1/crypto-js.js"></script>
 <script src="MySocketHandler.js"></script>
 <script src="Utils.js"></script>
+<script src="CanvasGraph.js"></script>
 <script src="Graphics.js"></script>
+<script src="PingInRange.js"></script>
 <script src="index.js"></script>
+<script src="are-we-on-sfr.js"></script>
+<script src="check-default-policy.js"></script>
+<script src="time.js"></script>
 
 </body>
 </html>

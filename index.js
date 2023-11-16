@@ -38,16 +38,3 @@ function stopPinging() {
     clearInterval(pingingTimerId);
 }
 
-//
-// function sendMessage() {
-//     setInterval(() => {
-//
-//         const tiemstamp = new Date().getTime() + '';       // ms (1000 ms = 1 second)
-//
-//         myHandler.sendMessage(JSON.stringify({
-//             action: 'sendmessage',
-//             message: tiemstamp
-//         }));
-//
-//     }, 1000);
-// }

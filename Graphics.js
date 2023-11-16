@@ -1,15 +1,17 @@
 class Graphics {
 
     pings = []
-    canvas = null;
+    tableHolder = null;
     body = null;
     slowPingThresholdMs = 900
+    startUpTime
 
     constructor() {
+
         // Redraw the ping grid every second
         setInterval(this.redrawPingGrid.bind(this), 1000);
 
-        this.canvas = document.querySelector('#canvas');
+        this.tableHolder = document.querySelector('#text-table');
         this.body = document.body;
         this.startUpTime = new Date().getTime();
     }
@@ -26,14 +28,32 @@ class Graphics {
             return;
         }
 
-        const drawStartTime = performance.now();
         let now = new Date().getTime();     // Now
+
+        const drawTableStartTime = performance.now();
+        let html = this.getTableHtml(now);
+        const drawTableTime = performance.now() - drawTableStartTime;
+
+        const drawCanvasTimeStart = performance.now();
+        new CanvasGraph(this.pings, this.startUpTime, now).drawCanvasTable();
+        const drawCanvasTime = performance.now() - drawCanvasTimeStart;
+
+        html += `<div style="color: ${drawTableTime > 5 ? '#FF0000' : '#e7e7e7'}">${drawTableTime} milliseconds to draw table</div>`;
+        html += `<div style="color: ${drawCanvasTime > 5 ? '#FF0000' : '#e7e7e7'}">${drawCanvasTime} milliseconds to draw canvas</div>`;
+
+        this.tableHolder.innerHTML = html
+
+    }
+
+    getTableHtml(now) {
+
+
         let bands = this.getBands(now);
 
-        // Remove any pings older than 5mins
-        this.cleanUpPingsArray(now);
+        // Remove any pings older than 5 minutes
+        // this.cleanUpPingsArray(now);
 
-        // If there were no requests in the last 5 seconds change background to red
+        // If there were no requests in the last 5-seconds change background to red
         if (bands[1]?.min === null) {
             this.body.style.backgroundColor = 'red';
         } else {
@@ -63,7 +83,7 @@ class Graphics {
                         <th>Median</th>
                         <th>Min</th>
                         <th>Max</th>
-                        <th title="Number of pings that tooke longer than ${this.slowPingThresholdMs}ms">Slow Pings</th>
+                        <th title="Number of pings that took longer than ${this.slowPingThresholdMs}ms">Slow Pings</th>
                         <th title="In 30seconds there sould be 30 pings. This is a count of how many pings are missing">Missing</th>
                     </tr>
                 </thead>
@@ -73,9 +93,7 @@ class Graphics {
             </table>
         `;
 
-        html += `<span style="color: #e7e7e7">${performance.now() - drawStartTime} milliseconds to draw</span>`;
-
-        canvas.innerHTML = html
+        return html;
 
     }
 
@@ -113,8 +131,8 @@ class Graphics {
         }
 
         // Write the name
-        const startPretty = this.prettySeconds(now, start);
-        const endPretty = this.prettySeconds(now, end);
+        const startPretty = Utils.prettySeconds(now, start);
+        const endPretty = Utils.prettySeconds(now, end);
         let name = `${startPretty} -> ${endPretty}`;
 
         // Calculate missing pings
@@ -132,23 +150,6 @@ class Graphics {
         this.pings = this.pings.filter(ping => ping.timePingWasSent > oldestPing);
     }
 
-    prettySeconds(now, then) {
-
-        const diff = Math.round(now - then)
-
-        if (diff === 0) {
-            return 'now'
-        }
-
-        let $return = diff > (1000 * 58) ?
-            `${(diff / 1000 / 60).toFixed(1).replace(/[0.]+$/, '')} min` :
-            `${Math.round(diff / 1000)} sec`
-
-        // $return += `${now} ${then} [${diff}]`
-
-        return $return;
-    }
-
     getBands(now) {
 
         let bands = [];
@@ -156,7 +157,7 @@ class Graphics {
         for (
             let start = now - (1000 * 60 * 5),      // 5 mins ago
                 end;
-            start < now;
+            start < now - (1000 * 30);
             start = end
         ) {
             end = start + 1000 * 30
@@ -165,14 +166,18 @@ class Graphics {
         }
 
         // Add 1 sec ago and 5 secs ago
+        bands.push(this.getStats(now, now - 30000, now - 15000));             // last 30 seconds
         bands.push(this.getStats(now, now - 15000, now - 5000));             // last 15 seconds
         bands.push(this.getStats(now, now - 5000, now - 1000));             // last 5 seconds
         bands.push(this.getStats(now, now - 1000, now));             // last second
 
+        bands.reverse()
+
+        // Add summary
+        bands.push(this.getStats(now, this.startUpTime + 1000, now));
+
         // filter
         bands = bands.filter(band => band !== null);
-
-        bands.reverse()
 
         return bands;
     }
@@ -198,4 +203,5 @@ class Graphics {
             return 'outline: 2px solid blue;'
         }
     }
+
 }

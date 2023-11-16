@@ -19,4 +19,22 @@ class Utils {
         return hash.toString(CryptoJS.enc.Hex);
     }
 
+    static prettySeconds(now, then) {
+
+        const diff = Math.round(now - then)
+
+        if (diff === 0) {
+            return 'now'
+        }
+
+        if (diff > (1000 * 60 * 58)) {
+            return `${(diff / 1000 / 60 / 60).toFixed(1).replace(/\.0+$/, '')} hr`
+        } else if (diff > (1000 * 58)) {
+            return `${(diff / 1000 / 60).toFixed(1).replace(/\.0+$/, '')} min`
+        } else {
+            return `${Math.round(diff / 1000)} sec`
+        }
+
+    }
+
 }
