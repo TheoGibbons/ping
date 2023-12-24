@@ -91,7 +91,7 @@ Resources:
           - ConnectHandlerServiceRole7E4A9B1F
           - Arn
       Handler: index.handler
-      Runtime: nodejs16.x
+      Runtime: nodejs20.x
   DisconnectHandlerServiceRoleE54F14F9:
     Type: AWS::IAM::Role
     Properties:
@@ -123,7 +123,7 @@ Resources:
           - DisconnectHandlerServiceRoleE54F14F9
           - Arn
       Handler: index.handler
-      Runtime: nodejs16.x
+      Runtime: nodejs20.x
     DependsOn:
       - DisconnectHandlerServiceRoleE54F14F9
   SendMessageHandlerServiceRole5F523417:
@@ -188,7 +188,7 @@ Resources:
           - SendMessageHandlerServiceRole5F523417
           - Arn
       Handler: index.handler
-      Runtime: nodejs16.x
+      Runtime: nodejs20.x
     DependsOn:
       - SendMessageHandlerServiceRole5F523417
   DefaultHandlerServiceRoleDF00569C:
@@ -291,7 +291,7 @@ Resources:
           - DefaultHandlerServiceRoleDF00569C
           - Arn
       Handler: index.handler
-      Runtime: nodejs16.x
+      Runtime: nodejs20.x
     DependsOn:
       - DefaultHandlerServiceRoleDefaultPolicy2F57C32F
       - DefaultHandlerServiceRoleDF00569C
