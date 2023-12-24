@@ -20,7 +20,7 @@
             updateDiv('Checking...', 'yellow', 'black');
         }
 
-        fetch('http://dev.testsite.com/f/websocket-starlink-ping/server-side/check-default-policy.php')
+        fetch('//dev.testsite.com/f/websocket-starlink-ping/server-side/check-default-policy.php')
             .then(response => {
                 if (response.status === 200) {
                     return response.text();

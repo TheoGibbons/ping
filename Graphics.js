@@ -5,15 +5,26 @@ class Graphics {
     body = null;
     slowPingThresholdMs = 900
     startUpTime
+    started = false
 
     constructor() {
+    }
 
-        // Redraw the ping grid every second
-        setInterval(this.redrawPingGrid.bind(this), 1000);
+    startDrawingIfNot() {
 
-        this.tableHolder = document.querySelector('#text-table');
-        this.body = document.body;
-        this.startUpTime = new Date().getTime();
+        if (!this.started) {
+
+            // Redraw the ping grid every second
+            setInterval(this.redrawPingGrid.bind(this), 1000);
+
+            this.tableHolder = document.querySelector('#text-table');
+            this.body = document.body;
+            this.startUpTime = new Date().getTime();
+
+            this.started = true;
+
+        }
+
     }
 
     addNewPing(timePingWasSent, ping) {
@@ -38,8 +49,8 @@ class Graphics {
         new CanvasGraph(this.pings, this.startUpTime, now).drawCanvasTable();
         const drawCanvasTime = performance.now() - drawCanvasTimeStart;
 
-        html += `<div style="color: ${drawTableTime > 5 ? '#FF0000' : '#e7e7e7'}">${drawTableTime} milliseconds to draw table</div>`;
-        html += `<div style="color: ${drawCanvasTime > 5 ? '#FF0000' : '#e7e7e7'}">${drawCanvasTime} milliseconds to draw canvas</div>`;
+        html += `<div style="color: ${drawTableTime > 5 ? '#FF0000' : '#e7e7e7'}">${Utils.roundToTwoSignificantFigures(drawTableTime)} milliseconds to draw table</div>`;
+        html += `<div style="color: ${drawCanvasTime > 5 ? '#FF0000' : '#e7e7e7'}">${Utils.roundToTwoSignificantFigures(drawCanvasTime)} milliseconds to draw canvas</div>`;
 
         this.tableHolder.innerHTML = html
 
@@ -137,6 +148,9 @@ class Graphics {
 
         // Calculate missing pings
         const missingPings = Math.round((end - start) / 1000) - pings.length;
+        // if(missingPings > 0) {
+        //     console.log('missing pings', name, missingPings, Math.round((end - start) / 1000), pings.length, start, end, pings, this.pings)
+        // }
 
         const slowPings = pings.filter(ping => ping.ping > this.slowPingThresholdMs).length;
 

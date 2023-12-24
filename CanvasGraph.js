@@ -102,7 +102,7 @@ class CanvasGraph {
     drawPings({ctx, minY, maxY, width, height}) {
 
         ctx.beginPath();
-        ctx.strokeStyle = '#000000';
+        ctx.strokeStyle = '#FFF';
         ctx.lineWidth = 1;
 
         // We now sort in the constructor, so there is no need to do it here

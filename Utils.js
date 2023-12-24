@@ -37,4 +37,17 @@ class Utils {
 
     }
 
+    static roundToTwoSignificantFigures(number) {
+        if (isNaN(number) || number === 0) {
+            // If the input is not a valid number or is zero, return it as is
+            return number;
+        }
+
+        // Calculate the exponent (power of 10) needed to make the number two significant figures
+        const exponent = Math.floor(Math.log10(Math.abs(number))) + 1 - 2;
+
+        // Round the number to two significant figures
+        return Math.round(number * Math.pow(10, -exponent)) * Math.pow(10, exponent);
+    }
+
 }
