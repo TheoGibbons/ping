@@ -2,7 +2,7 @@ class MySocketHandler {
 
     options;
     socket;
-    reconnectInterval = 1000; // One second
+    reconnectInterval = 100; // One second
     timeLastMessageReceived = null;
 
     constructor(options) {

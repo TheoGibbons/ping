@@ -82,6 +82,7 @@ class Graphics {
                 <td>${band.max}</td>
                 <td style="${this.getSlowPingsColStyle(band)}">${band.slowPings}</td>
                 <td style="${this.getMissingColStyle(band)}">${band.missingPings}</td>
+                <td>${band.percentageUpTime}%</td>
             </tr>`
         }
 
@@ -96,6 +97,7 @@ class Graphics {
                         <th>Max</th>
                         <th title="Number of pings that took longer than ${this.slowPingThresholdMs}ms">Slow Pings</th>
                         <th title="In 30seconds there sould be 30 pings. This is a count of how many pings are missing">Missing</th>
+                        <th>Uptime</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -147,14 +149,17 @@ class Graphics {
         let name = `${startPretty} -> ${endPretty}`;
 
         // Calculate missing pings
-        const missingPings = Math.round((end - start) / 1000) - pings.length;
+        const expectedPings = Math.floor((end - start) / 1000);
+        const missingPings = expectedPings - pings.length;
         // if(missingPings > 0) {
         //     console.log('missing pings', name, missingPings, Math.round((end - start) / 1000), pings.length, start, end, pings, this.pings)
         // }
 
         const slowPings = pings.filter(ping => ping.ping > this.slowPingThresholdMs).length;
 
-        return {name, mean, median, min, max, slowPings, missingPings};
+        const percentageUpTime = Math.round((1 - missingPings / expectedPings) * 100 * 1000) / 1000
+
+        return {name, mean, median, min, max, slowPings, missingPings, percentageUpTime};
     }
 
     cleanUpPingsArray(now) {
