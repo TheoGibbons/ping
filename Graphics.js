@@ -27,6 +27,14 @@ class Graphics {
 
     }
 
+    /**
+     * Forget all pings and start the stats from now
+     */
+    reset() {
+        this.pings = [];
+        this.startUpTime = new Date().getTime();
+    }
+
     addNewPing(timePingWasSent, ping) {
 
         this.pings.push({timePingWasSent, ping})

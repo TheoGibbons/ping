@@ -6,6 +6,13 @@
         return;
     }
 
+    // This check runs PHP (netsh) on the local dev machine, so it only means
+    // anything when the page is served from there. Elsewhere (GitHub Pages, phone)
+    // leave the box empty rather than showing "Fetch failed".
+    if (location.hostname !== 'dev.testsite.com') {
+        return;
+    }
+
     // Function to update the div content and background color
     function updateDiv(content, bgColor, textColor) {
         holder.textContent = content;

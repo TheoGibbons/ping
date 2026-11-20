@@ -2,6 +2,13 @@
 <html lang="en">
 <head>
     <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+    <meta name="theme-color" content="#000000"/>
+    <meta name="color-scheme" content="dark"/>
+    <meta name="mobile-web-app-capable" content="yes"/>
+    <meta name="apple-mobile-web-app-capable" content="yes"/>
+    <meta name="apple-mobile-web-app-status-bar-style" content="black"/>
+    <meta name="apple-mobile-web-app-title" content="Ping"/>
     <title>Starlink Ping Check</title>
     <style>
         .ex {
@@ -18,6 +25,8 @@
 			height: 100%;
 			padding: 0;
 			margin: 0;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+            -webkit-text-size-adjust: 100%;
         }
 
         #canvas-background-graph {
@@ -31,13 +40,85 @@
 
         .container {
             padding: 8px;
+            padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
         }
+
         .canvas-holder {
-            position: absolute;
+            position: fixed;
             top: 8px;
             left: 8px;
             bottom: 8px;
             right: 8px;
+        }
+
+        #text-table table {
+            border-collapse: collapse;
+            font-variant-numeric: tabular-nums;
+        }
+
+        #text-table th,
+        #text-table td {
+            padding: 1px 6px;
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        #text-table th:first-child,
+        #text-table td:first-child {
+            text-align: left;
+        }
+
+        /* Phones: shrink the 8-column table so it fits without sideways scrolling */
+        @media (max-width: 600px) {
+            #text-table {
+                font-size: 11px;
+            }
+
+            #text-table th,
+            #text-table td {
+                padding: 1px 3px;
+            }
+        }
+
+        #key-form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            max-width: 420px;
+            margin: 16px 0;
+        }
+
+        #key-form[hidden] {
+            display: none;
+        }
+
+        #key-form p {
+            margin: 0;
+            width: 100%;
+        }
+
+        #key-form input {
+            flex: 1;
+            min-width: 0;
+            font-size: 16px; /* 16px stops iOS zooming in on focus */
+            padding: 8px;
+        }
+
+        #key-form button {
+            font-size: 16px;
+            padding: 8px 14px;
+        }
+
+        #change-key {
+            position: fixed;
+            right: max(8px, env(safe-area-inset-right));
+            bottom: max(8px, env(safe-area-inset-bottom));
+            background: none;
+            border: 0;
+            color: #666;
+            font-size: 12px;
+            cursor: pointer;
         }
     </style>
 </head>
@@ -46,6 +127,12 @@
 <!-- START body content -->
 
 <div class="container">
+    <form id="key-form" hidden autocomplete="off">
+        <p>Enter the connect key to start pinging.</p>
+        <input name="key" type="password" placeholder="Connect key" aria-label="Connect key"/>
+        <button type="submit">Save</button>
+    </form>
+
     <div id="text-table"></div>
 
     <div id="on-sfr"></div>
@@ -59,9 +146,12 @@
     </div>
 </div>
 
+<button id="change-key" type="button">Change key</button>
+
 <!-- END body content -->
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/3.1.9-1/crypto-js.js"></script>
+<script src="ConnectKey.js"></script>
 <script src="MySocketHandler.js"></script>
 <script src="Utils.js"></script>
 <script src="CanvasGraph.js"></script>

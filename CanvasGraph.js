@@ -43,10 +43,15 @@ class CanvasGraph {
 
         const canvas = document.querySelector('#canvas-background-graph');
         const ctx = canvas.getContext('2d');
-        canvas.width = canvas.offsetWidth
-        canvas.height = canvas.offsetHeight
-        const width = canvas.width;
-        const height = canvas.height;
+
+        // Draw at device resolution so it's sharp on phones / retina, but keep
+        // all the maths below in CSS pixels
+        const dpr = window.devicePixelRatio || 1;
+        const width = canvas.offsetWidth;
+        const height = canvas.offsetHeight;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
 
         // Y scale (min ping in the array -> max ping in the array) WHERE timePingWasSent is between minX and maxX

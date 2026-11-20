@@ -1,0 +1,24 @@
+# Secrets - the connect key lives here locally and in the CloudFormation stack, never in git
+.connect-key
+.env
+.env.*
+*.local
+*.local.*
+*.pem
+*.key
+
+# AWS / tooling output
+.aws-sam/
+cdk.out/
+packaged*.yaml
+
+# Dependencies
+node_modules/
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
