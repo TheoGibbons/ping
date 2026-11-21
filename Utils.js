@@ -13,6 +13,24 @@ class Utils {
         return date.toISOString().split('T')[0];
     }
 
+    /**
+     * Binary search: index of the first element of the sorted `array` whose key
+     * is >= value (array.length if none)
+     */
+    static lowerBound(array, value, key = (x) => x) {
+        let lo = 0;
+        let hi = array.length;
+        while (lo < hi) {
+            const mid = (lo + hi) >>> 1;
+            if (key(array[mid]) < value) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo;
+    }
+
     static md5(string) {
         // Use CryptoJS MD5 method
         const hash = CryptoJS.MD5(string);
@@ -43,11 +61,8 @@ class Utils {
             return number;
         }
 
-        // Calculate the exponent (power of 10) needed to make the number two significant figures
-        const exponent = Math.floor(Math.log10(Math.abs(number))) + 1 - 2;
-
-        // Round the number to two significant figures
-        return Math.round(number * Math.pow(10, -exponent)) * Math.pow(10, exponent);
+        // Round to two significant figures (toPrecision avoids float noise like 0.7000000000000001)
+        return Number(number.toPrecision(2));
     }
 
 }

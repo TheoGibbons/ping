@@ -16,13 +16,12 @@ class CanvasGraph {
         const minX = Math.max(now - (1000 * 60 * 60), startUpTime);
         const maxX = now;
 
-        this.pings = pings
-
-            // Remove all pings that don't fall withing the X scale
-            .filter(ping => ping.timePingWasSent >= minX && ping.timePingWasSent <= maxX)
-
-            // Sort the pings by timePingWasSent
-            .sort((a, b) => a.timePingWasSent - b.timePingWasSent)
+        // pings arrive sorted by timePingWasSent (see Graphics), so just cut out
+        // the X range with a binary search instead of filtering + sorting it all
+        this.pings = pings.slice(
+            Utils.lowerBound(pings, minX, ping => ping.timePingWasSent),
+            Utils.lowerBound(pings, maxX + 1, ping => ping.timePingWasSent),
+        );
 
         this.now = now;
         this.minX = minX
@@ -49,8 +48,15 @@ class CanvasGraph {
         const dpr = window.devicePixelRatio || 1;
         const width = canvas.offsetWidth;
         const height = canvas.offsetHeight;
-        canvas.width = Math.round(width * dpr);
-        canvas.height = Math.round(height * dpr);
+        const pixelWidth = Math.round(width * dpr);
+        const pixelHeight = Math.round(height * dpr);
+
+        // Setting canvas.width/height reallocates the bitmap (slow), so only do it
+        // when the size actually changes. Otherwise the clearRect below is enough.
+        if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+            canvas.width = pixelWidth;
+            canvas.height = pixelHeight;
+        }
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
 

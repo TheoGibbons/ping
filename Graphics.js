@@ -1,9 +1,17 @@
 class Graphics {
 
+    // Pings that came back, sorted by timePingWasSent. Only the last KEEP_MS are
+    // kept (enough for the canvas); the whole-session row uses `totals` instead.
     pings = []
-    // Every ping we tried to send (including while disconnected), by send timestamp
+    // Every ping we tried to send (including while disconnected), sorted, last KEEP_MS
     attempts = []
+    // timePingWasSent of every kept ping, to spot in-flight attempts
+    replied = new Set()
+    // Running whole-session stats, so the summary row never rescans history
+    totals = Graphics.emptyTotals()
+
     tableHolder = null;
+    toggleButton = null;
     body = null;
     slowPingThresholdMs = 900
     // A ping with no reply yet is "in flight", not missing, until it's this old
@@ -12,7 +20,27 @@ class Graphics {
     startUpTime
     started = false
 
+    // Canvas shows the last hour, bands the last 5 min: keep a bit over an hour
+    static KEEP_MS = 65 * 60 * 1000
+    // Median histogram has 1ms buckets up to here; slower pings share the last bucket
+    static HISTOGRAM_MAX_MS = 60 * 1000
+
+    static emptyTotals() {
+        return {
+            attempts: 0,
+            replies: 0,
+            sum: 0,
+            min: null,
+            max: null,
+            slowPings: 0,
+            histogram: new Uint32Array(Graphics.HISTOGRAM_MAX_MS + 1),
+        };
+    }
+
     constructor() {
+        this.tableHolder = document.querySelector('#text-table');
+        this.toggleButton = document.querySelector('#toggle-table');
+        this.toggleButton?.addEventListener('click', () => this.setTableVisible(this.tableHolder.hidden));
     }
 
     /**
@@ -23,7 +51,6 @@ class Graphics {
 
         if (!this.started) {
 
-            this.tableHolder = document.querySelector('#text-table');
             this.body = document.body;
             this.startUpTime = new Date().getTime();
 
@@ -39,19 +66,75 @@ class Graphics {
     reset() {
         this.pings = [];
         this.attempts = [];
+        this.replied = new Set();
+        this.totals = Graphics.emptyTotals();
         this.startUpTime = new Date().getTime();
+    }
+
+    setTableVisible(visible) {
+        this.tableHolder.hidden = !visible;
+        if (this.toggleButton) {
+            this.toggleButton.textContent = visible ? 'Hide table' : 'Show table';
+            this.toggleButton.setAttribute('aria-expanded', String(visible));
+        }
+        if (visible && this.started) {
+            this.redrawPingGrid();
+        }
     }
 
     addAttempt(timePingWasSent) {
 
+        // Ticks are in time order, so a push keeps this sorted
         this.attempts.push(timePingWasSent)
+        this.totals.attempts++;
 
     }
 
     addNewPing(timePingWasSent, ping) {
 
-        this.pings.push({timePingWasSent, ping})
+        // Ignore late replies from before a reset, and duplicates
+        if (timePingWasSent < this.startUpTime || this.replied.has(timePingWasSent)) {
+            return;
+        }
 
+        // Replies almost always arrive in order, so this is nearly always a push
+        let i = this.pings.length;
+        while (i > 0 && this.pings[i - 1].timePingWasSent > timePingWasSent) {
+            i--;
+        }
+        this.pings.splice(i, 0, {timePingWasSent, ping});
+        this.replied.add(timePingWasSent);
+
+        const totals = this.totals;
+        totals.replies++;
+        totals.sum += ping;
+        totals.min = totals.min === null ? ping : Math.min(totals.min, ping);
+        totals.max = totals.max === null ? ping : Math.max(totals.max, ping);
+        if (ping > this.slowPingThresholdMs) {
+            totals.slowPings++;
+        }
+        totals.histogram[Math.min(Math.max(0, Math.round(ping)), Graphics.HISTOGRAM_MAX_MS)]++;
+
+    }
+
+    /**
+     * Drop pings/attempts too old to be drawn or used by any band
+     */
+    prune(now) {
+        const cutoff = now - Graphics.KEEP_MS;
+
+        const p = Utils.lowerBound(this.pings, cutoff, ping => ping.timePingWasSent);
+        if (p > 0) {
+            for (let i = 0; i < p; i++) {
+                this.replied.delete(this.pings[i].timePingWasSent);
+            }
+            this.pings.splice(0, p);
+        }
+
+        const a = Utils.lowerBound(this.attempts, cutoff);
+        if (a > 0) {
+            this.attempts.splice(0, a);
+        }
     }
 
     redrawPingGrid() {
@@ -62,13 +145,24 @@ class Graphics {
 
         let now = new Date().getTime();     // Now
 
-        const drawTableStartTime = performance.now();
-        let html = this.getTableHtml(now);
-        const drawTableTime = performance.now() - drawTableStartTime;
+        this.prune(now);
+
+        // If no pings came back in the last 5-seconds (and some should have) change background to red
+        const lastFiveSeconds = this.getStats(now, now - 5000, now - 1000);
+        this.body.style.backgroundColor = lastFiveSeconds && this.isDead(lastFiveSeconds) ? 'red' : '';
 
         const drawCanvasTimeStart = performance.now();
         new CanvasGraph(this.pings, this.startUpTime, now).drawCanvasTable();
         const drawCanvasTime = performance.now() - drawCanvasTimeStart;
+
+        if (this.tableHolder.hidden) {
+            // Nothing to build
+            return;
+        }
+
+        const drawTableStartTime = performance.now();
+        let html = this.getTableHtml(now);
+        const drawTableTime = performance.now() - drawTableStartTime;
 
         html += `<div style="color: ${drawTableTime > 5 ? '#FF0000' : '#e7e7e7'}">${Utils.roundToTwoSignificantFigures(drawTableTime)} milliseconds to draw table</div>`;
         html += `<div style="color: ${drawCanvasTime > 5 ? '#FF0000' : '#e7e7e7'}">${Utils.roundToTwoSignificantFigures(drawCanvasTime)} milliseconds to draw canvas</div>`;
@@ -79,18 +173,7 @@ class Graphics {
 
     getTableHtml(now) {
 
-
         let bands = this.getBands(now);
-
-        // Remove any pings older than 5 minutes
-        // this.cleanUpPingsArray(now);
-
-        // If no pings came back in the last 5-seconds (and some should have) change background to red
-        if (bands[1] && this.isDead(bands[1])) {
-            this.body.style.backgroundColor = 'red';
-        } else {
-            this.body.style.backgroundColor = '';
-        }
 
         let html = '';
 
@@ -138,19 +221,14 @@ class Graphics {
             return null;
         }
 
-        // Return
-        // {
-        //      name: `2 min -> 1 min`,
-        //      mean: 100,
-        //      median: 120,
-        //      min: 50,
-        //      max: 150,
-        //  }
-
-        // Half-open [start, end) so a ping on a boundary isn't counted in two bands
-        const inBand = (timestamp) => timestamp >= start && timestamp < end;
-
-        let pings = this.pings.filter(ping => inBand(ping.timePingWasSent));
+        // Half-open [start, end) so a ping on a boundary isn't counted in two bands.
+        // Both arrays are sorted, so binary search for the band instead of scanning everything.
+        const pings = this.pings.slice(
+            Utils.lowerBound(this.pings, start, ping => ping.timePingWasSent),
+            Utils.lowerBound(this.pings, end, ping => ping.timePingWasSent),
+        );
+        const attemptsFrom = Utils.lowerBound(this.attempts, start);
+        const attemptsTo = Utils.lowerBound(this.attempts, end);
 
         let mean = null;
         let median = null;
@@ -175,26 +253,80 @@ class Graphics {
         // Calculate missing pings from what was actually sent in this band (counting
         // from the clock was off by one depending on timer phase: -1 missing, 125%).
         // Pings still waiting for a reply aren't missing yet, so leave them out.
-        const replied = new Set(pings.map(ping => ping.timePingWasSent));
-        const attempts = this.attempts.filter(inBand);
-        const inFlight = attempts.filter(t => !replied.has(t) && now - t < this.pendingGraceMs).length;
-        const expectedPings = attempts.length - inFlight;
+        const inFlight = this.countInFlight(now, attemptsFrom, attemptsTo);
+        const expectedPings = attemptsTo - attemptsFrom - inFlight;
         const missingPings = Math.max(0, expectedPings - pings.length);
 
         const slowPings = pings.filter(ping => ping.ping > this.slowPingThresholdMs).length;
 
-        const percentageUpTime = expectedPings
-            ? Math.round((1 - missingPings / expectedPings) * 100 * 1000) / 1000
-            : null;
-
-        return {name, mean, median, min, max, slowPings, missingPings, percentageUpTime};
+        return {name, mean, median, min, max, slowPings, missingPings, percentageUpTime: this.upTime(missingPings, expectedPings)};
     }
 
-    cleanUpPingsArray(now) {
-        // Remove any pings older than 5mins
-        let oldestPing = now - (1000 * 60 * 5);
+    /**
+     * The whole-session row, from the running totals (no scan of history)
+     */
+    getSummaryStats(now) {
+        const totals = this.totals;
 
-        this.pings = this.pings.filter(ping => ping.timePingWasSent > oldestPing);
+        const inFlight = this.countInFlight(now, 0, this.attempts.length);
+        const expectedPings = totals.attempts - inFlight;
+        const missingPings = Math.max(0, expectedPings - totals.replies);
+
+        return {
+            name: `${Utils.prettySeconds(now, this.startUpTime)} -> now`,
+            mean: totals.replies ? Math.round(totals.sum / totals.replies) : null,
+            median: this.histogramMedian(),
+            min: totals.min,
+            max: totals.max,
+            slowPings: totals.slowPings,
+            missingPings,
+            percentageUpTime: this.upTime(missingPings, expectedPings),
+        };
+    }
+
+    /**
+     * Attempts in this.attempts[from, to) with no reply that are still young
+     * enough to be in flight. Only the newest couple of attempts can be, so
+     * walk back from the end.
+     */
+    countInFlight(now, from, to) {
+        let count = 0;
+        for (let i = to - 1; i >= from; i--) {
+            const t = this.attempts[i];
+            if (now - t >= this.pendingGraceMs) {
+                break;
+            }
+            if (!this.replied.has(t)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    upTime(missingPings, expectedPings) {
+        return expectedPings
+            ? Math.round((1 - missingPings / expectedPings) * 100 * 1000) / 1000
+            : null;
+    }
+
+    /**
+     * Same definition as the bands: the value at index floor(n / 2) when sorted
+     */
+    histogramMedian() {
+        const n = this.totals.replies;
+        if (!n) {
+            return null;
+        }
+        const target = Math.floor(n / 2);
+        const histogram = this.totals.histogram;
+        let seen = 0;
+        for (let ms = 0; ms < histogram.length; ms++) {
+            seen += histogram[ms];
+            if (seen > target) {
+                return ms;
+            }
+        }
+        return null;
     }
 
     getBands(now) {
@@ -221,7 +353,7 @@ class Graphics {
         bands.reverse()
 
         // Add summary
-        bands.push(this.getStats(now, this.startUpTime + 1000, now));
+        bands.push(this.getSummaryStats(now));
 
         // filter
         bands = bands.filter(band => band !== null);
@@ -245,18 +377,24 @@ class Graphics {
         if (band.max > this.slowPingThresholdMs) {
             return 'background: orange;'
         }
+
+        return '';
     }
 
     getSlowPingsColStyle(band) {
         if (band.slowPings > 1) {
             return 'outline: 2px solid blue;'
         }
+
+        return '';
     }
 
     getMissingColStyle(band) {
         if (band.missingPings > 1) {
             return 'outline: 2px solid blue;'
         }
+
+        return '';
     }
 
 }

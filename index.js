@@ -9,6 +9,7 @@
 
     if (!apiKey) {
         // No key yet: ConnectKey shows the form, nothing to do until it's saved
+        document.getElementById('toggle-table').hidden = true;
         return;
     }
 
