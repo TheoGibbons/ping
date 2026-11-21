@@ -49,6 +49,11 @@
             left: 8px;
             bottom: 8px;
             right: 8px;
+            /* position: fixed makes this its own stacking context, so the canvas's
+               z-index: -1 no longer sends it behind the page: do it here instead,
+               and never let the background graph swallow clicks/taps */
+            z-index: -1;
+            pointer-events: none;
         }
 
         #text-table table {
