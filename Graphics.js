@@ -1,21 +1,27 @@
 class Graphics {
 
     pings = []
+    // Every ping we tried to send (including while disconnected), by send timestamp
+    attempts = []
     tableHolder = null;
     body = null;
     slowPingThresholdMs = 900
+    // A ping with no reply yet is "in flight", not missing, until it's this old
+    // (matches CanvasGraph.deathMaxPing)
+    pendingGraceMs = 2000
     startUpTime
     started = false
 
     constructor() {
     }
 
+    /**
+     * Redrawing is driven by the ping ticks (see index.js) rather than its own
+     * timer, so the table is always drawn at the same point between two pings
+     */
     startDrawingIfNot() {
 
         if (!this.started) {
-
-            // Redraw the ping grid every second
-            setInterval(this.redrawPingGrid.bind(this), 1000);
 
             this.tableHolder = document.querySelector('#text-table');
             this.body = document.body;
@@ -32,7 +38,14 @@ class Graphics {
      */
     reset() {
         this.pings = [];
+        this.attempts = [];
         this.startUpTime = new Date().getTime();
+    }
+
+    addAttempt(timePingWasSent) {
+
+        this.attempts.push(timePingWasSent)
+
     }
 
     addNewPing(timePingWasSent, ping) {
@@ -72,8 +85,8 @@ class Graphics {
         // Remove any pings older than 5 minutes
         // this.cleanUpPingsArray(now);
 
-        // If there were no requests in the last 5-seconds change background to red
-        if (bands[1]?.min === null) {
+        // If no pings came back in the last 5-seconds (and some should have) change background to red
+        if (bands[1] && this.isDead(bands[1])) {
             this.body.style.backgroundColor = 'red';
         } else {
             this.body.style.backgroundColor = '';
@@ -84,13 +97,13 @@ class Graphics {
         for (let band of bands) {
             html += `<tr style="${this.getRowStyle(band)}">
                 <td>${band.name}</td>
-                <td>${band.mean}</td>
-                <td>${band.median}</td>
-                <td>${band.min}</td>
-                <td>${band.max}</td>
+                <td>${band.mean ?? '–'}</td>
+                <td>${band.median ?? '–'}</td>
+                <td>${band.min ?? '–'}</td>
+                <td>${band.max ?? '–'}</td>
                 <td style="${this.getSlowPingsColStyle(band)}">${band.slowPings}</td>
                 <td style="${this.getMissingColStyle(band)}">${band.missingPings}</td>
-                <td>${band.percentageUpTime}%</td>
+                <td>${band.percentageUpTime === null ? '–' : band.percentageUpTime + '%'}</td>
             </tr>`
         }
 
@@ -134,7 +147,10 @@ class Graphics {
         //      max: 150,
         //  }
 
-        let pings = this.pings.filter(ping => ping.timePingWasSent >= start && ping.timePingWasSent <= end);
+        // Half-open [start, end) so a ping on a boundary isn't counted in two bands
+        const inBand = (timestamp) => timestamp >= start && timestamp < end;
+
+        let pings = this.pings.filter(ping => inBand(ping.timePingWasSent));
 
         let mean = null;
         let median = null;
@@ -156,16 +172,20 @@ class Graphics {
         const endPretty = Utils.prettySeconds(now, end);
         let name = `${startPretty} -> ${endPretty}`;
 
-        // Calculate missing pings
-        const expectedPings = Math.floor((end - start) / 1000);
-        const missingPings = expectedPings - pings.length;
-        // if(missingPings > 0) {
-        //     console.log('missing pings', name, missingPings, Math.round((end - start) / 1000), pings.length, start, end, pings, this.pings)
-        // }
+        // Calculate missing pings from what was actually sent in this band (counting
+        // from the clock was off by one depending on timer phase: -1 missing, 125%).
+        // Pings still waiting for a reply aren't missing yet, so leave them out.
+        const replied = new Set(pings.map(ping => ping.timePingWasSent));
+        const attempts = this.attempts.filter(inBand);
+        const inFlight = attempts.filter(t => !replied.has(t) && now - t < this.pendingGraceMs).length;
+        const expectedPings = attempts.length - inFlight;
+        const missingPings = Math.max(0, expectedPings - pings.length);
 
         const slowPings = pings.filter(ping => ping.ping > this.slowPingThresholdMs).length;
 
-        const percentageUpTime = Math.round((1 - missingPings / expectedPings) * 100 * 1000) / 1000
+        const percentageUpTime = expectedPings
+            ? Math.round((1 - missingPings / expectedPings) * 100 * 1000) / 1000
+            : null;
 
         return {name, mean, median, min, max, slowPings, missingPings, percentageUpTime};
     }
@@ -209,8 +229,16 @@ class Graphics {
         return bands;
     }
 
+    /**
+     * Pings were due in this band and none came back (a band with only an
+     * in-flight ping is just waiting, not dead)
+     */
+    isDead(band) {
+        return band.max === null && band.missingPings > 0;
+    }
+
     getRowStyle(band) {
-        if (band.max === null) {
+        if (this.isDead(band)) {
             return 'background: red;'
         }
 

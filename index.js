@@ -25,10 +25,11 @@
                 return;
             }
 
-            const ping = new Date().getTime() - message;
+            const timePingWasSent = Number(message);
+            const ping = new Date().getTime() - timePingWasSent;
             console.log('Message from server:', message, ping);
 
-            myGraphics.addNewPing(message, ping);
+            myGraphics.addNewPing(timePingWasSent, ping);
 
         },
         onOpen: () => {
@@ -36,38 +37,46 @@
             startPinging();
         },
         onClose: () => {
+            // Keep ticking: pings due while disconnected are recorded as attempts and count as missing
             console.log('WebSocket connection is closed');
-            stopPinging();
         }
     });
 
     let pingingTimerId = null;
     let hiddenTimerId = null;
 
-    function sendMessage() {
-        const timestamp = new Date().getTime() + '';       // ms (1000 ms = 1 second)
+    /**
+     * One tick per second, connected or not
+     */
+    function tick() {
+        const timestamp = new Date().getTime();       // ms (1000 ms = 1 second)
+
+        myGraphics.addAttempt(timestamp);
 
         myHandler.sendMessage(JSON.stringify({
             action: 'sendmessage',
-            message: timestamp
+            message: timestamp + ''
         }));
+
+        // Draw half way to the next ping: a healthy reply is back by then, and
+        // the bands always line up the same way against the pings (no flicker)
+        setTimeout(() => myGraphics.redrawPingGrid(), 500);
     }
 
     function startPinging() {
 
-        stopPinging();
+        if (pingingTimerId !== null) {
+            // Already ticking (this is a reconnect)
+            return;
+        }
 
         // When the socket is first opened, we need to start drawing
         myGraphics.startDrawingIfNot()
 
         // Start sending messages
-        pingingTimerId = setInterval(sendMessage, 1000);
-        sendMessage();
+        pingingTimerId = setInterval(tick, 1000);
+        tick();
 
-    }
-
-    function stopPinging() {
-        clearInterval(pingingTimerId);
     }
 
     let hiddenAt = null;
