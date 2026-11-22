@@ -5,13 +5,17 @@ class Graphics {
     pings = []
     // Every ping we tried to send (including while disconnected), sorted, last KEEP_MS
     attempts = []
-    // timePingWasSent of every kept ping, to spot in-flight attempts
-    replied = new Set()
+    // timePingWasSent -> round trip ms, for every kept ping (spots in-flight attempts)
+    replied = new Map()
     // Running whole-session stats, so the summary row never rescans history
     totals = Graphics.emptyTotals()
+    // Every outage since the page opened (survives pruning and resets)
+    outageLog = new OutageLog()
 
     tableHolder = null;
-    toggleButton = null;
+    outagesHolder = null;
+    // [{button, panel, label()}] for the Show/Hide buttons
+    toggles = [];
     body = null;
     slowPingThresholdMs = 900
     // A ping with no reply yet is "in flight", not missing, until it's this old
@@ -39,8 +43,34 @@ class Graphics {
 
     constructor() {
         this.tableHolder = document.querySelector('#text-table');
-        this.toggleButton = document.querySelector('#toggle-table');
-        this.toggleButton?.addEventListener('click', () => this.setTableVisible(this.tableHolder.hidden));
+        this.outagesHolder = document.querySelector('#outages');
+
+        this.toggles = [
+            {button: document.querySelector('#toggle-table'), panel: this.tableHolder, label: () => 'table'},
+            {button: document.querySelector('#toggle-outages'), panel: this.outagesHolder, label: () => `outages (${this.outageLog.count()})`},
+        ].filter(toggle => toggle.button && toggle.panel);
+
+        for (const toggle of this.toggles) {
+            toggle.button.addEventListener('click', () => {
+                toggle.panel.hidden = !toggle.panel.hidden;
+                this.updateToggleButtons();
+                if (!toggle.panel.hidden && this.started) {
+                    this.redrawPingGrid();
+                }
+            });
+        }
+
+        this.updateToggleButtons();
+    }
+
+    updateToggleButtons() {
+        for (const {button, panel, label} of this.toggles) {
+            const text = `${panel.hidden ? 'Show' : 'Hide'} ${label()}`;
+            if (button.textContent !== text) {
+                button.textContent = text;
+            }
+            button.setAttribute('aria-expanded', String(!panel.hidden));
+        }
     }
 
     /**
@@ -64,22 +94,13 @@ class Graphics {
      * Forget all pings and start the stats from now
      */
     reset() {
+        // Outages since the page opened are kept; just close any in progress
+        this.outageLog.closeForReset();
         this.pings = [];
         this.attempts = [];
-        this.replied = new Set();
+        this.replied = new Map();
         this.totals = Graphics.emptyTotals();
         this.startUpTime = new Date().getTime();
-    }
-
-    setTableVisible(visible) {
-        this.tableHolder.hidden = !visible;
-        if (this.toggleButton) {
-            this.toggleButton.textContent = visible ? 'Hide table' : 'Show table';
-            this.toggleButton.setAttribute('aria-expanded', String(visible));
-        }
-        if (visible && this.started) {
-            this.redrawPingGrid();
-        }
     }
 
     addAttempt(timePingWasSent) {
@@ -87,6 +108,7 @@ class Graphics {
         // Ticks are in time order, so a push keeps this sorted
         this.attempts.push(timePingWasSent)
         this.totals.attempts++;
+        this.outageLog.addAttempt(timePingWasSent);
 
     }
 
@@ -103,7 +125,7 @@ class Graphics {
             i--;
         }
         this.pings.splice(i, 0, {timePingWasSent, ping});
-        this.replied.add(timePingWasSent);
+        this.replied.set(timePingWasSent, ping);
 
         const totals = this.totals;
         totals.replies++;
@@ -138,14 +160,22 @@ class Graphics {
     }
 
     redrawPingGrid() {
+        let now = new Date().getTime();     // Now
+
+        // Bookkeeping runs even while hidden, so the outage log stays complete
+        this.prune(now);
+        this.outageLog.resolve(now, t => this.replied.get(t));
+
         if (document.hidden) {
             // Tab is not visible
             return;
         }
 
-        let now = new Date().getTime();     // Now
+        this.updateToggleButtons();
 
-        this.prune(now);
+        if (this.outagesHolder && !this.outagesHolder.hidden) {
+            this.outagesHolder.innerHTML = this.outageLog.getHtml(now);
+        }
 
         // If no pings came back in the last 5-seconds (and some should have) change background to red
         const lastFiveSeconds = this.getStats(now, now - 5000, now - 1000);

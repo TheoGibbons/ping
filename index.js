@@ -9,7 +9,7 @@
 
     if (!apiKey) {
         // No key yet: ConnectKey shows the form, nothing to do until it's saved
-        document.getElementById('toggle-table').hidden = true;
+        document.querySelector('.toggles').hidden = true;
         return;
     }
 
@@ -50,6 +50,11 @@
      * One tick per second, connected or not
      */
     function tick() {
+        if (myHandler.paused) {
+            // Deliberately paused (tab hidden a long time): not downtime, so record nothing
+            return;
+        }
+
         const timestamp = new Date().getTime();       // ms (1000 ms = 1 second)
 
         myGraphics.addAttempt(timestamp);

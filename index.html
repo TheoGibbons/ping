@@ -56,31 +56,45 @@
             pointer-events: none;
         }
 
-        #text-table table {
+        .panel {
+            margin-bottom: 10px;
+        }
+
+        .panel table {
             border-collapse: collapse;
             font-variant-numeric: tabular-nums;
         }
 
-        #text-table th,
-        #text-table td {
+        .panel th,
+        .panel td {
             padding: 1px 6px;
             text-align: right;
             white-space: nowrap;
         }
 
-        #text-table th:first-child,
-        #text-table td:first-child {
+        .panel th:first-child,
+        .panel td:first-child {
             text-align: left;
+        }
+
+        .panel p {
+            margin: 4px 0;
+        }
+
+        /* Outages can pile up over a long session: scroll the list rather than the page */
+        #outages {
+            max-height: 40vh;
+            overflow-y: auto;
         }
 
         /* Phones: shrink the 8-column table so it fits without sideways scrolling */
         @media (max-width: 600px) {
-            #text-table {
+            .panel {
                 font-size: 11px;
             }
 
-            #text-table th,
-            #text-table td {
+            .panel th,
+            .panel td {
                 padding: 1px 3px;
             }
         }
@@ -115,7 +129,17 @@
             padding: 8px 14px;
         }
 
-        #toggle-table {
+        .toggles {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .toggles[hidden] {
+            display: none;
+        }
+
+        .toggles button {
             background: rgba(255, 255, 255, 0.08);
             border: 1px solid #444;
             border-radius: 4px;
@@ -150,9 +174,14 @@
         <button type="submit">Save</button>
     </form>
 
-    <button id="toggle-table" type="button" aria-controls="text-table" aria-expanded="false">Show table</button>
+    <div class="toggles">
+        <button id="toggle-table" type="button" aria-controls="text-table" aria-expanded="false">Show table</button>
+        <button id="toggle-outages" type="button" aria-controls="outages" aria-expanded="false">Show outages (0)</button>
+    </div>
 
-    <div id="text-table" hidden></div>
+    <div id="text-table" class="panel" hidden></div>
+
+    <div id="outages" class="panel" hidden></div>
 
     <div id="on-sfr"></div>
 
@@ -174,6 +203,7 @@
 <script src="MySocketHandler.js"></script>
 <script src="Utils.js"></script>
 <script src="CanvasGraph.js"></script>
+<script src="Outages.js"></script>
 <script src="Graphics.js"></script>
 <script src="PingInRange.js"></script>
 <script src="index.js"></script>
