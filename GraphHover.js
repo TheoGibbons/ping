@@ -89,7 +89,7 @@ class GraphHover {
         const x = this.pointer.x - rect.left;
         const y = this.pointer.y - rect.top;
 
-        // Too few points (just opened, or the stats just reset) and the popover looks odd.
+        // With too few points (page just opened) the popover looks odd.
         // Keep the pointer, so it appears with the 5th point if the mouse is already there.
         if (this.graphics.pings.length < GraphHover.MIN_POINTS) {
             this.hideElements();

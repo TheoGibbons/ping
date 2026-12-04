@@ -9,7 +9,7 @@ class Graphics {
     replied = new Map()
     // Running whole-session stats, so the summary row never rescans history
     totals = Graphics.emptyTotals()
-    // Every outage since the page opened (survives pruning and resets)
+    // Every outage since the page opened (survives pruning)
     outageLog = new OutageLog()
 
     tableHolder = null;
@@ -100,21 +100,6 @@ class Graphics {
     }
 
     /**
-     * Forget all pings and start the stats from now
-     */
-    reset() {
-        // Outages since the page opened are kept; just close any in progress
-        this.outageLog.closeForReset();
-        this.pings = [];
-        this.attempts = [];
-        this.replied = new Map();
-        this.totals = Graphics.emptyTotals();
-        this.startUpTime = new Date().getTime();
-        // Fresh stats: whatever happened before doesn't matter now
-        this.lastAwakeAt = null;
-    }
-
-    /**
      * Called first thing whenever the page gets to run. If it hasn't for a
      * while, the browser had it asleep (hidden tab frozen, or its timers
      * throttled): we could neither send pings nor read replies, which isn't the
@@ -164,7 +149,7 @@ class Graphics {
 
         this.awake(timePingWasSent + ping);
 
-        // Ignore late replies from before a reset, duplicates, and replies we only
+        // Ignore replies from before startup, duplicates, and replies we only
         // got to read after a sleep (their round trip includes the sleep)
         if (
             timePingWasSent < this.startUpTime ||

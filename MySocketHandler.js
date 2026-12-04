@@ -9,7 +9,6 @@ class MySocketHandler {
 
     options;
     socket = null;
-    paused = false;
     reconnectInterval = MySocketHandler.RECONNECT_MIN_MS;
     reconnectTimerId = null;
     timeLastMessageReceived = null;
@@ -53,7 +52,7 @@ class MySocketHandler {
 
             this.options.onClose?.();
 
-            if (this.options.autoReconnect && !this.paused && this.socket === socket) {
+            if (this.options.autoReconnect && this.socket === socket) {
                 this.reconnectSoon();
             }
         });
@@ -71,24 +70,6 @@ class MySocketHandler {
         if (this.socket?.readyState === WebSocket.OPEN) {
             this.socket.send(data);
         }
-    }
-
-    /**
-     * Close the socket and stop reconnecting (eg the tab has been hidden for a while)
-     */
-    pause() {
-        this.paused = true;
-        clearTimeout(this.reconnectTimerId);
-        this.socket?.close();
-    }
-
-    resume() {
-        if (!this.paused) {
-            return;
-        }
-        this.paused = false;
-        this.reconnectInterval = MySocketHandler.RECONNECT_MIN_MS;
-        this.connect();
     }
 
     getUrl() {

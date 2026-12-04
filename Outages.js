@@ -64,15 +64,6 @@ class OutageLog {
     }
 
     /**
-     * The stats are restarting (tab was hidden a long time): close any outage
-     * in progress at its last bad ping, and forget in-flight attempts
-     */
-    closeForReset() {
-        this.closeCurrent();
-        this.queue = [];
-    }
-
-    /**
      * The browser had this page asleep from `from` to `to`. `lost` are the
      * attempts still in flight when it fell asleep: drop them (their round trip
      * includes the sleep). Settle the rest as of `from`, and end any outage in

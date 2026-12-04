@@ -1,9 +1,7 @@
 (() => {
 
-    // Stop pinging (and close the socket) once the tab has been hidden this long.
-    // Long enough to keep collecting the 5-minute stats in a background tab, short
-    // enough that a forgotten tab doesn't ping AWS all day.
-    const PAUSE_WHEN_HIDDEN_AFTER_MS = 10 * 60 * 1000;
+    // Pinging carries on while the tab is hidden (to monitor in the background):
+    // close the tab to stop. The API's stage throttle caps the cost.
 
     const apiKey = ConnectKey.get();
 
@@ -44,18 +42,12 @@
         }
     });
 
-    let pingingTimerId = null;
-    let hiddenTimerId = null;
+    let ticking = false;
 
     /**
      * One tick per second, connected or not
      */
     function tick() {
-        if (myHandler.paused) {
-            // Deliberately paused (tab hidden a long time): not downtime, so record nothing
-            return;
-        }
-
         const timestamp = new Date().getTime();       // ms (1000 ms = 1 second)
 
         myGraphics.addAttempt(timestamp);
@@ -72,44 +64,50 @@
 
     function startPinging() {
 
-        if (pingingTimerId !== null) {
+        if (ticking) {
             // Already ticking (this is a reconnect)
             return;
         }
+        ticking = true;
 
         // When the socket is first opened, we need to start drawing
         myGraphics.startDrawingIfNot()
 
         // Start sending messages
-        pingingTimerId = setInterval(tick, 1000);
+        everySecond(tick);
         tick();
 
     }
 
-    let hiddenAt = null;
-
-    document.addEventListener('visibilitychange', () => {
-        if (document.hidden) {
-            hiddenAt = new Date().getTime();
-            hiddenTimerId = setTimeout(() => {
-                console.log('Tab hidden for a while - pausing');
-                myHandler.pause();
-            }, PAUSE_WHEN_HIDDEN_AFTER_MS);
+    /**
+     * Call `callback` once a second from a Web Worker. Once a tab has been hidden
+     * a few minutes, Chrome/Edge only run the page's own repeating timers once a
+     * minute, but leave a worker's alone, so this keeps pinging every second in
+     * the background. Falls back to the page's own timer if there's no worker.
+     */
+    function everySecond(callback) {
+        let worker;
+        try {
+            const source = 'setInterval(() => postMessage(0), 1000);';
+            worker = new Worker(URL.createObjectURL(new Blob([source], {type: 'text/javascript'})));
+        } catch (error) {
+            console.warn('No Web Worker: ticking on the page instead (slowed when hidden)', error);
+            setInterval(callback, 1000);
             return;
         }
 
-        clearTimeout(hiddenTimerId);
-
-        // Phones freeze hidden tabs, so the timer above may never have fired: check the time too
-        const wasHiddenLong = hiddenAt !== null && new Date().getTime() - hiddenAt >= PAUSE_WHEN_HIDDEN_AFTER_MS;
-        hiddenAt = null;
-
-        if (myHandler.paused || wasHiddenLong) {
-            console.log('Tab visible again after a long time - resuming with fresh stats');
-            // The hidden gap isn't real downtime, so start the stats again
-            myGraphics.reset();
-            myHandler.resume();
-        }
-    });
+        let workerTicked = false;
+        worker.onmessage = () => {
+            workerTicked = true;
+            callback();
+        };
+        worker.onerror = (error) => {
+            if (!workerTicked) {
+                console.warn('Web Worker failed: ticking on the page instead (slowed when hidden)', error);
+                worker.terminate();
+                setInterval(callback, 1000);
+            }
+        };
+    }
 
 })();

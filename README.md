@@ -20,7 +20,9 @@ Point at the background graph to see a ping's round trip and time.
 Browsers freeze or throttle hidden tabs (Edge's sleeping tabs / efficiency mode, phones in the
 background). The page notices when it hasn't been able to run and shows that time in grey as
 "asleep": not measured, and not counted as an outage. To keep measuring while you're in another
-app, tell the browser never to put this site to sleep (Edge: `edge://settings/system`, sleeping tabs).
+app, tell the browser to keep the site active (Edge: Settings > System and performance >
+Performance > "Always keep these sites active"). The once-a-second tick runs in a Web Worker,
+since browsers slow a hidden page's own timers to once a minute but leave workers alone.
 
 The SFR / firewall-policy boxes only appear when the page is served from `dev.testsite.com`,
 since they run PHP (`server-side/`) on that machine.
@@ -44,5 +46,6 @@ If the stack is ever recreated the API id changes: copy the `WebSocketUrl` outpu
 
 - Stage throttle (`ThrottleRate` / `ThrottleBurst`, default 3/s, burst 6) caps traffic for all clients combined.
 - `$connect` rejects anything without a valid daily token, so the URL alone is useless.
-- The page stops pinging after its tab has been hidden for 10 minutes.
+- The page keeps pinging while its tab is hidden (to monitor in the background): close the tab to stop.
+  Roughly $5/month in API Gateway messages per tab left open around the clock; the stage throttle caps the total.
 - The echo Lambda logs only warnings, and log groups keep 14 days.
