@@ -2,14 +2,21 @@ class CanvasGraph {
 
     deathMaxPing = 2000
     SECOND = 1000;
+
+    // Y scale is locked to 0-1500ms so one 30s ping doesn't squash everything else
+    // (GraphHover uses these too)
+    static MIN_Y = 0;
+    static MAX_Y = 1500;
     MINUTE = 60 * 1000;
 
     pings;
+    // Times the page was asleep (see OutageLog.asleep) that overlap the graph
+    asleep;
     minX;
     maxX;
     now;
 
-    constructor(pings, startUpTime, now) {
+    constructor(pings, startUpTime, now, asleep = []) {
 
 
         // X scale (now -> max(now-1hr, startUpTime))
@@ -22,6 +29,8 @@ class CanvasGraph {
             Utils.lowerBound(pings, minX, ping => ping.timePingWasSent),
             Utils.lowerBound(pings, maxX + 1, ping => ping.timePingWasSent),
         );
+
+        this.asleep = asleep.filter(a => a.to > minX && a.from < maxX);
 
         this.now = now;
         this.minX = minX
@@ -60,13 +69,8 @@ class CanvasGraph {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
 
-        // Y scale (min ping in the array -> max ping in the array) WHERE timePingWasSent is between minX and maxX
-        // const temp = this.pings.map(ping => ping.ping);
-        // const minY = Math.min(...temp);
-        // const maxY = Math.max(...temp);
-        // Actually lets lock the Y scale to 0-1500 so it isn't too zoomed out if we get 1 ping that is 30sec for example
-        const minY = 0;
-        const maxY = 1500;
+        const minY = CanvasGraph.MIN_Y;
+        const maxY = CanvasGraph.MAX_Y;
 
         // Clear canvas
         ctx.clearRect(0, 0, width, height);
@@ -116,6 +120,10 @@ class CanvasGraph {
         ctx.strokeStyle = '#FFF';
         ctx.lineWidth = 1;
 
+        // Don't join two pings across a sleep: nothing was measured in between
+        let asleepIndex = 0;
+        let previous = null;
+
         // We now sort in the constructor, so there is no need to do it here
         for (let ping of this.pings) {
             // for (let ping of this.pings.sort((a, b) => a.timePingWasSent - b.timePingWasSent)) {
@@ -132,7 +140,20 @@ class CanvasGraph {
             // y = ping time in ms (0 is at the bottom through to max ping in the array
             const y = height - this.percentBetween(minY, ping.ping, maxY, height);
 
-            ctx.lineTo(x, y);
+            let sleptSincePrevious = false;
+            while (asleepIndex < this.asleep.length && this.asleep[asleepIndex].from < ping.timePingWasSent) {
+                if (previous !== null && this.asleep[asleepIndex].from >= previous) {
+                    sleptSincePrevious = true;
+                }
+                asleepIndex++;
+            }
+
+            if (sleptSincePrevious) {
+                ctx.moveTo(x, y);
+            } else {
+                ctx.lineTo(x, y);
+            }
+            previous = ping.timePingWasSent;
         }
 
         ctx.stroke();
@@ -236,10 +257,26 @@ class CanvasGraph {
 
     drawDeaths({ctx, minY, maxY, width, height}) {
 
+        this.drawAsleep({ctx, width, height})
+
         this.drawSlowPingDeaths({ctx, minY, maxY, width, height})
 
         this.drawNoPingDeaths({ctx, minY, maxY, width, height})
 
+    }
+
+    /**
+     * Grey where the browser had the page asleep: not measured, not an outage
+     */
+    drawAsleep({ctx, width, height}) {
+        ctx.fillStyle = '#666';
+
+        for (const asleep of this.asleep) {
+            const xStart = width - this.percentBetween(this.minX, asleep.from, this.maxX, width);
+            const xEnd = width - this.percentBetween(this.minX, asleep.to, this.maxX, width);
+
+            ctx.fillRect(xStart, 0, xEnd - xStart, height);
+        }
     }
 
     drawSlowPingDeaths({ctx, minY, maxY, width, height}) {
@@ -286,6 +323,8 @@ class CanvasGraph {
 
         const pingInRange = new PingInRange(this.pings);
 
+        let asleepIndex = 0;
+
         // Draw a red rectangle where there was a 2-second period of no pings
         for (
             let i = this.minX;       //
@@ -295,6 +334,14 @@ class CanvasGraph {
 
             const start = i;
             const end = i + this.deathMaxPing;
+
+            // The page slept through (part of) this window: no pings were due, so none are missing
+            while (asleepIndex < this.asleep.length && this.asleep[asleepIndex].to <= start) {
+                asleepIndex++;
+            }
+            if (asleepIndex < this.asleep.length && this.asleep[asleepIndex].from < end) {
+                continue;
+            }
 
             if (!pingInRange.pingInRange(start, end)) {
                 // There was no ping in the last 2 seconds, so draw a rectangle

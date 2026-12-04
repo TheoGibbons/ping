@@ -19,7 +19,13 @@ class OutageLog {
     outages = []
     // Outage in progress: {start, lastBad, badPings}
     current = null
+    // Times the browser had this page asleep (tab hidden: frozen, or its timers
+    // throttled), oldest first: {from, to}. Nothing was measured, so not outages.
+    asleep = []
     since = new Date().getTime()
+
+    // Sleeps this close together are listed as one (a throttled tab wakes about once a minute)
+    static MERGE_ASLEEP_MS = 5000
 
     addAttempt(timePingWasSent) {
         this.queue.push(timePingWasSent);
@@ -62,11 +68,47 @@ class OutageLog {
      * in progress at its last bad ping, and forget in-flight attempts
      */
     closeForReset() {
+        this.closeCurrent();
+        this.queue = [];
+    }
+
+    /**
+     * The browser had this page asleep from `from` to `to`. `lost` are the
+     * attempts still in flight when it fell asleep: drop them (their round trip
+     * includes the sleep). Settle the rest as of `from`, and end any outage in
+     * progress at its last bad ping: we can't tell how long it went on.
+     */
+    addAsleep(from, to, lost, replyMs) {
+        this.queue = this.queue.filter(t => !lost.includes(t));
+        this.resolve(from, replyMs);
+        this.closeCurrent();
+
+        const last = this.asleep[this.asleep.length - 1];
+        if (last && from - last.to < OutageLog.MERGE_ASLEEP_MS) {
+            last.to = to;
+        } else {
+            this.asleep.push({from, to});
+        }
+    }
+
+    /**
+     * Did the page sleep at any point between `start` and `end`?
+     */
+    wasAsleepDuring(start, end) {
+        // Newest first: only the last one or two can matter
+        for (let i = this.asleep.length - 1; i >= 0 && this.asleep[i].to > start; i--) {
+            if (this.asleep[i].from < end) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    closeCurrent() {
         if (this.current) {
             this.outages.push({start: this.current.start, end: this.current.lastBad + 1000, badPings: this.current.badPings});
             this.current = null;
         }
-        this.queue = [];
     }
 
     count() {
@@ -74,37 +116,46 @@ class OutageLog {
     }
 
     getHtml(now) {
-        const rows = this.outages.map(o => ({...o, ongoing: false}));
+        const outages = this.outages.map(o => ({...o, ongoing: false}));
         if (this.current) {
-            rows.push({start: this.current.start, end: now, badPings: this.current.badPings, ongoing: true});
+            outages.push({start: this.current.start, end: now, badPings: this.current.badPings, ongoing: true});
         }
+        const asleep = this.asleep.map(a => ({start: a.from, end: a.to, asleep: true}));
 
         const since = new Date(this.since).toLocaleTimeString();
+        const duration = o => o.end - o.start;
+        const sum = rows => rows.reduce((total, o) => total + duration(o), 0);
 
-        if (!rows.length) {
-            return `<p>No outages since ${since}.</p>`;
+        let summary = `<p>No outages since ${since}.</p>`;
+        if (outages.length) {
+            summary = `<p>${outages.length} outage${outages.length === 1 ? '' : 's'} since ${since} &middot;
+               total ${OutageLog.formatDuration(sum(outages))} &middot;
+               longest ${OutageLog.formatDuration(Math.max(...outages.map(duration)))}</p>`;
+        }
+        if (asleep.length) {
+            summary += `<p style="color: #888;">Grey: the browser had this page asleep (tab hidden), so nothing was
+               measured and it isn't counted as an outage &middot;
+               ${asleep.length} time${asleep.length === 1 ? '' : 's'}, ${OutageLog.formatDuration(sum(asleep))} in all</p>`;
         }
 
-        const durations = rows.map(o => o.end - o.start);
-        const total = durations.reduce((a, b) => a + b, 0);
-        const longest = Math.max(...durations);
+        if (!outages.length && !asleep.length) {
+            return summary;
+        }
 
         let html = '';
         // Newest first
-        for (let i = rows.length - 1; i >= 0; i--) {
-            const o = rows[i];
-            html += `<tr style="${o.ongoing ? 'background: red;' : ''}">
+        for (const o of [...outages, ...asleep].sort((a, b) => b.start - a.start)) {
+            const style = o.asleep ? 'color: #888;' : o.ongoing ? 'background: red;' : '';
+            html += `<tr style="${style}">
                 <td>${new Date(o.start).toLocaleTimeString()}</td>
                 <td>${o.ongoing ? 'ongoing' : new Date(o.end).toLocaleTimeString()}</td>
-                <td>${OutageLog.formatDuration(durations[i])}</td>
-                <td>${o.badPings}</td>
+                <td>${OutageLog.formatDuration(duration(o))}</td>
+                <td>${o.asleep ? 'asleep' : o.badPings}</td>
             </tr>`;
         }
 
         return `
-            <p>${rows.length} outage${rows.length === 1 ? '' : 's'} since ${since} &middot;
-               total ${OutageLog.formatDuration(total)} &middot;
-               longest ${OutageLog.formatDuration(longest)}</p>
+            ${summary}
             <table>
                 <thead>
                     <tr>

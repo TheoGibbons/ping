@@ -23,11 +23,20 @@ class Graphics {
     pendingGraceMs = 2000
     startUpTime
     started = false
+    // {minX, maxX, now} of the last graph drawn (null until one is)
+    graphScale = null
+    // GraphHover, if the page has one
+    hover = null
+    // Last time the page got to run (see awake), null to not look back
+    lastAwakeAt = null
 
     // Canvas shows the last hour, bands the last 5 min: keep a bit over an hour
     static KEEP_MS = 65 * 60 * 1000
     // Median histogram has 1ms buckets up to here; slower pings share the last bucket
     static HISTOGRAM_MAX_MS = 60 * 1000
+    // Something runs at least every second (a tick, a reply, a redraw), so this
+    // long with nothing running means the browser had the page asleep
+    static ASLEEP_AFTER_MS = 3000
 
     static emptyTotals() {
         return {
@@ -101,9 +110,29 @@ class Graphics {
         this.replied = new Map();
         this.totals = Graphics.emptyTotals();
         this.startUpTime = new Date().getTime();
+        // Fresh stats: whatever happened before doesn't matter now
+        this.lastAwakeAt = null;
+    }
+
+    /**
+     * Called first thing whenever the page gets to run. If it hasn't for a
+     * while, the browser had it asleep (hidden tab frozen, or its timers
+     * throttled): we could neither send pings nor read replies, which isn't the
+     * network being down. Every entry point calls this before touching the
+     * stats, since after a sleep any of them (a reply, the redraw timer, a
+     * click) can run first.
+     */
+    awake(now) {
+        if (this.lastAwakeAt !== null && now - this.lastAwakeAt >= Graphics.ASLEEP_AFTER_MS) {
+            console.log(`Page was asleep for ${now - this.lastAwakeAt} ms: not counted as an outage`);
+            this.addAsleep(this.lastAwakeAt, now);
+        }
+        this.lastAwakeAt = now;
     }
 
     addAttempt(timePingWasSent) {
+
+        this.awake(timePingWasSent);
 
         // Ticks are in time order, so a push keeps this sorted
         this.attempts.push(timePingWasSent)
@@ -112,10 +141,36 @@ class Graphics {
 
     }
 
+    /**
+     * The page was asleep from `from` to `to` (see awake): keep that out of the
+     * stats and the outage log
+     */
+    addAsleep(from, to) {
+        // Pings still in flight when we fell asleep: their round trip now includes
+        // the sleep, so whatever comes back means nothing. Forget them.
+        const lost = [];
+        for (let i = this.attempts.length - 1; i >= 0 && this.attempts[i] > from - this.pendingGraceMs; i--) {
+            if (!this.replied.has(this.attempts[i])) {
+                lost.push(this.attempts[i]);
+                this.attempts.splice(i, 1);
+            }
+        }
+        this.totals.attempts -= lost.length;
+
+        this.outageLog.addAsleep(from, to, lost, t => this.replied.get(t));
+    }
+
     addNewPing(timePingWasSent, ping) {
 
-        // Ignore late replies from before a reset, and duplicates
-        if (timePingWasSent < this.startUpTime || this.replied.has(timePingWasSent)) {
+        this.awake(timePingWasSent + ping);
+
+        // Ignore late replies from before a reset, duplicates, and replies we only
+        // got to read after a sleep (their round trip includes the sleep)
+        if (
+            timePingWasSent < this.startUpTime ||
+            this.replied.has(timePingWasSent) ||
+            this.outageLog.wasAsleepDuring(timePingWasSent, timePingWasSent + ping)
+        ) {
             return;
         }
 
@@ -162,6 +217,8 @@ class Graphics {
     redrawPingGrid() {
         let now = new Date().getTime();     // Now
 
+        this.awake(now);
+
         // Bookkeeping runs even while hidden, so the outage log stays complete
         this.prune(now);
         this.outageLog.resolve(now, t => this.replied.get(t));
@@ -182,7 +239,11 @@ class Graphics {
         this.body.style.backgroundColor = lastFiveSeconds && this.isDead(lastFiveSeconds) ? 'red' : '';
 
         const drawCanvasTimeStart = performance.now();
-        new CanvasGraph(this.pings, this.startUpTime, now).drawCanvasTable();
+        const graph = new CanvasGraph(this.pings, this.startUpTime, now, this.outageLog.asleep);
+        graph.drawCanvasTable();
+        // The time range just drawn, so the hover popover can map the mouse to a time
+        this.graphScale = {minX: graph.minX, maxX: graph.maxX, now};
+        this.hover?.refresh();
         const drawCanvasTime = performance.now() - drawCanvasTimeStart;
 
         if (this.tableHolder.hidden) {

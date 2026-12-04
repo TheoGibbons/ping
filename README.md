@@ -15,6 +15,13 @@ https://theogibbons.github.io/ping/#key=<connect key>
 
 Or just open the page and paste the key into the form. "Change key" (bottom right) forgets it.
 
+Point at the background graph to see a ping's round trip and time.
+
+Browsers freeze or throttle hidden tabs (Edge's sleeping tabs / efficiency mode, phones in the
+background). The page notices when it hasn't been able to run and shows that time in grey as
+"asleep": not measured, and not counted as an outage. To keep measuring while you're in another
+app, tell the browser never to put this site to sleep (Edge: `edge://settings/system`, sleeping tabs).
+
 The SFR / firewall-policy boxes only appear when the page is served from `dev.testsite.com`,
 since they run PHP (`server-side/`) on that machine.
 

@@ -151,6 +151,50 @@
             cursor: pointer;
         }
 
+        /* Mouse-over popover for the background graph (see GraphHover.js) */
+        .graph-hover-line,
+        .graph-hover-dot,
+        .graph-hover-label {
+            position: fixed;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .graph-hover-line {
+            width: 1px;
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .graph-hover-dot {
+            width: 7px;
+            height: 7px;
+            margin: -4px 0 0 -3px;
+            border-radius: 50%;
+            background: #fff;
+            box-shadow: 0 0 0 2px #000;
+        }
+
+        .graph-hover-label {
+            padding: 4px 8px;
+            background: rgba(20, 20, 20, 0.92);
+            border: 1px solid #555;
+            border-radius: 4px;
+            font-size: 12px;
+            line-height: 1.4;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .graph-hover-label b {
+            font-size: 14px;
+        }
+
+        .graph-hover-note {
+            color: #999;
+        }
+
         #change-key {
             position: fixed;
             right: max(8px, env(safe-area-inset-right));
@@ -205,6 +249,7 @@
 <script src="CanvasGraph.js"></script>
 <script src="Outages.js"></script>
 <script src="Graphics.js"></script>
+<script src="GraphHover.js"></script>
 <script src="PingInRange.js"></script>
 <script src="index.js"></script>
 <script src="are-we-on-sfr.js"></script>

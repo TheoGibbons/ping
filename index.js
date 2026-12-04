@@ -14,6 +14,7 @@
     }
 
     const myGraphics = new Graphics();
+    myGraphics.hover = new GraphHover(myGraphics);
 
     const myHandler = new MySocketHandler({
         apiKey,
