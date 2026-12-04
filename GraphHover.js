@@ -11,6 +11,9 @@ class GraphHover {
     // Look this far (CSS px) either side of the pointer for a ping
     static SNAP_PX = 6
 
+    // No popover until the graph has this many points
+    static MIN_POINTS = 5
+
     graphics
     canvas
     line
@@ -85,6 +88,13 @@ class GraphHover {
         const rect = this.canvas.getBoundingClientRect();
         const x = this.pointer.x - rect.left;
         const y = this.pointer.y - rect.top;
+
+        // Too few points (just opened, or the stats just reset) and the popover looks odd.
+        // Keep the pointer, so it appears with the 5th point if the mouse is already there.
+        if (this.graphics.pings.length < GraphHover.MIN_POINTS) {
+            this.hideElements();
+            return;
+        }
 
         if (!rect.width || x < 0 || x > rect.width || y < 0 || y > rect.height) {
             this.hideElements();
